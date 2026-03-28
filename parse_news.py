@@ -75,14 +75,50 @@ def _input_multi_choice(prompt: str, valid: range) -> List[int]:
         print(f"  請輸入 {valid.start}~{valid.stop - 1} 之間的數字，多選用逗號分隔。")
 
 def select_categories(all_categories: List[str]) -> List[str]:
-    """列出所有版面讓使用者選取"""
-    print("\n--- 可選版面 ---")
-    for i, cat in enumerate(all_categories, 1):
-        print(f"  {i:3d}. {cat}")
-    print(f"\n  輸入編號（可多選，逗號分隔，例如: 1,3,5）")
-    choices = _input_multi_choice("  > ", range(1, len(all_categories) + 1))
-    selected = [all_categories[c - 1] for c in choices]
-    print(f"  已選擇: {', '.join(selected)}")
+    """手動輸入版面名稱，程式自動模糊配對"""
+    print(f"\n--- 版面篩選（共 {len(all_categories)} 種版面）---")
+    print("  直接輸入版面名稱（可多個，逗號分隔）")
+    print("  支援部分比對，例如輸入「焦點」可配對到「焦點」「焦點新聞」等")
+    raw = input("  > ").strip()
+    if not raw:
+        print("  [提示] 未輸入任何內容，將使用全部版面。")
+        return all_categories
+
+    queries = [q.strip() for q in raw.split(',') if q.strip()]
+    selected = []
+    for q in queries:
+        # 完全匹配優先
+        exact = [c for c in all_categories if c == q]
+        if exact:
+            selected.extend(exact)
+            continue
+        # 部分匹配
+        partial = [c for c in all_categories if q in c]
+        if partial:
+            if len(partial) == 1:
+                selected.extend(partial)
+            else:
+                print(f"\n  「{q}」配對到多個版面:")
+                for i, p in enumerate(partial, 1):
+                    print(f"    {i}. {p}")
+                print(f"    0. 全部選取")
+                pick = input("  選擇編號（逗號分隔）: ").strip()
+                if pick == '0' or pick == '':
+                    selected.extend(partial)
+                else:
+                    try:
+                        indices = [int(x.strip()) for x in pick.split(',')]
+                        selected.extend(partial[i - 1] for i in indices if 1 <= i <= len(partial))
+                    except ValueError:
+                        print(f"  [警告] 輸入無效，跳過「{q}」")
+        else:
+            print(f"  [警告] 找不到包含「{q}」的版面，跳過。")
+
+    selected = list(dict.fromkeys(selected))  # 去重保序
+    if not selected:
+        print("  [提示] 無有效配對，將使用全部版面。")
+        return all_categories
+    print(f"  已選擇 {len(selected)} 個版面: {', '.join(selected)}")
     return selected
 
 def select_keywords(all_keywords: List[str]) -> List[str]:
@@ -244,15 +280,19 @@ def aggregate_by_granularity(df: pd.DataFrame, granularity: str) -> pd.DataFrame
 # ============================================================================
 
 def _build_output_prefix(config: Dict[str, Any]) -> str:
-    """產生輸出檔名前綴"""
-    parts = ['query', config['granularity']]
+    """產生輸出檔名前綴，並確保對應的子資料夾存在"""
+    granularity = config['granularity']
+    out_dir = Path('outputs') / granularity
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    parts = ['query', granularity]
     if config.get('mode') != 'overview':
         parts.append(config['mode'])
     if config.get('date_start'):
         parts.append(config['date_start'])
     if config.get('date_end'):
         parts.append(config['date_end'])
-    return '_'.join(parts)
+    return str(out_dir / '_'.join(parts))
 
 def plot_news_trend(df: pd.DataFrame, config: Dict[str, Any], prefix: str):
     """新聞數量趨勢折線圖"""

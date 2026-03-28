@@ -1,0 +1,7 @@
+# 僅追蹤主程式與說明文件，其餘全部忽略
+*
+
+# 例外：保留主程式與文件
+!parse_news.py
+!parse_news.md
+!.gitignore
